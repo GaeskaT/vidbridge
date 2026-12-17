@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VidBridge — Stremio hub for VIDAA TVs</title>
+  <link rel="stylesheet" href="/assets/base.css">
+  <link rel="stylesheet" href="/assets/dashboard.css">
+</head>
+<body class="dash">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2.5"/><path d="M8 21h8M12 17v4"/><path d="M10 8.5l4 2.5-4 2.5z" fill="currentColor" stroke="none"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">VidBridge</div>
+        <div class="brand-sub">Stremio hub for VIDAA TVs</div>
+      </div>
+    </div>
+    <div id="top-status" class="top-status"></div>
+  </header>
+
+  <main class="wrap">
+    <section id="auth-view" class="auth-layout hidden">
+      <div class="card auth-card">
+        <div class="eyebrow">Step 1 · Host PC</div>
+        <h1>Sign in to Stremio on this PC</h1>
+        <p class="lead">VidBridge keeps your Stremio session on this computer and shares your add-ons, library and Continue Watching with your TVs over Wi-Fi/LAN. Your password goes only to Stremio and is never stored or sent to a TV.</p>
+        <form id="login-form" class="form" autocomplete="on" novalidate>
+          <label class="label" for="login-email">Stremio email</label>
+          <input class="input" id="login-email" name="email" type="email" placeholder="you@example.com" autocomplete="username" required>
+          <label class="label" for="login-password">Password</label>
+          <input class="input" id="login-password" name="password" type="password" placeholder="Your Stremio password" autocomplete="current-password" required>
+          <div id="login-error" class="form-error hidden" role="alert"></div>
+          <button id="login-btn" class="btn primary block" type="submit">Sign in and sync account</button>
+        </form>
+        <div class="divider"><span>or</span></div>
+        <button id="demo-btn" class="btn ghost block" type="button">Try Demo mode without an account</button>
+        <p class="fineprint">Demo mode serves public sample videos (Big Buck Bunny, Sintel and more) so you can test pairing and playback on a TV before connecting your Stremio account.</p>
+      </div>
+      <div class="auth-side">
+        <div class="step-card">
+          <div class="step-num">1</div>
+          <div><h3>Sign in once on the PC</h3><p>Your add-ons, library and Continue Watching sync from your Stremio account.</p></div>
+        </div>
+        <div class="step-card">
+          <div class="step-num">2</div>
+          <div><h3>Find your VIDAA TV on the same network</h3><p>VidBridge listens for Hisense / VIDAA / Toshiba / Sharp TVs over SSDP and can deep-scan port 36669.</p></div>
+        </div>
+        <div class="step-card">
+          <div class="step-num">3</div>
+          <div><h3>Open the TV portal on the TV</h3><p>In the TV browser open <code>http://PC-IP:8099/tv</code>. Discovered TVs pair automatically; other devices enter the 6-digit code. Streams are relayed through this PC.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="dash-view" class="dash-grid hidden">
+      <div class="card account-card" id="account-card"></div>
+
+      <div class="card access-card">
+        <div class="card-head">
+          <div>
+            <div class="eyebrow">TV access</div>
+            <h2>Open this on your TV</h2>
+          </div>
+          <button id="new-code-btn" class="btn ghost sm" type="button">New code</button>
+        </div>
+        <div class="access-layout">
+          <div class="access-main">
+            <ol class="steps">
+              <li>Put the TV on the <strong>same Wi-Fi / LAN</strong> as this PC.</li>
+              <li>Open the TV's web browser and go to the address below.</li>
+              <li>Found VIDAA TVs pair automatically. Otherwise type the code shown here on the TV.</li>
+            </ol>
+            <div id="tv-urls" class="url-list"></div>
+            <div class="pair-box">
+              <div>
+                <div class="label">Pairing code</div>
+                <div id="pair-code" class="pair-code">------</div>
+                <div id="pair-expiry" class="muted small"></div>
+              </div>
+            </div>
+            <label class="toggle" for="auto-pair-toggle">
+              <input id="auto-pair-toggle" type="checkbox">
+              <span>Auto-pair TVs discovered on this network</span>
+            </label>
+            <p class="fineprint">Auto-pair trusts a browser only when its IP matches a VIDAA / DLNA TV found here. Every other device must enter the pairing code. Revoking a TV blocks auto-pair for that IP.</p>
+          </div>
+          <div class="qr-wrap">
+            <div id="qr-box" class="qr-box"></div>
+            <div class="muted small">Scan for the first portal link</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card tvs-card">
+        <div class="card-head">
+          <div>
+            <div class="eyebrow">Network</div>
+            <h2>TVs on your network</h2>
+          </div>
+          <div class="btn-row">
+            <button id="scan-btn" class="btn sm" type="button">Scan now</button>
+            <button id="deep-scan-btn" class="btn ghost sm" type="button" title="Probes port 36669 across your local subnet(s). Useful when SSDP is blocked by the router.">Deep scan</button>
+          </div>
+        </div>
+        <div id="tv-list" class="tv-list"></div>
+        <p class="fineprint">Deep scan checks port 36669 (VIDAA's local control port) on every address of this PC's subnet and can take a few seconds. SSDP discovery runs automatically every 30 seconds.</p>
+      </div>
+
+      <div class="card devices-card">
+        <div class="card-head">
+          <div>
+            <div class="eyebrow">Security</div>
+            <h2>Paired screens</h2>
+          </div>
+          <button id="revoke-all-btn" class="btn ghost sm danger" type="button">Unpair all</button>
+        </div>
+        <div id="device-list" class="device-list"></div>
+      </div>
+
+      <div class="card addons-card">
+        <div class="card-head">
+          <div>
+            <div class="eyebrow">Stremio content</div>
+            <h2>Add-ons</h2>
+          </div>
+          <button id="sync-btn" class="btn ghost sm" type="button">Sync from account</button>
+        </div>
+        <div id="addon-list" class="addon-list"></div>
+        <form id="addon-form" class="addon-form" novalidate>
+          <input id="addon-url" class="input" type="text" placeholder="Add an add-on by manifest URL, e.g. https://v3-cinemeta.strem.io/manifest.json" aria-label="Add-on manifest URL">
+          <button id="addon-add-btn" class="btn" type="submit">Add add-on</button>
+        </form>
+        <p class="fineprint">Add-ons come from your Stremio account on sign-in / sync. Add-ons added here are stored on this PC only (they are not pushed back to your Stremio account).</p>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+  <script src="/assets/vendor/qrcode.js"></script>
+  <script src="/assets/dashboard.js"></script>
+</body>
+</html>

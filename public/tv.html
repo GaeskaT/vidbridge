@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VidBridge TV</title>
+  <link rel="stylesheet" href="/assets/base.css">
+  <link rel="stylesheet" href="/assets/tv.css">
+</head>
+<body class="tv">
+  <div id="app" class="tv-app">
+    <header class="tv-topbar">
+      <div class="tv-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2.5"/><path d="M8 21h8M12 17v4"/><path d="M10 8.5l4 2.5-4 2.5z" fill="currentColor" stroke="none"/></svg>
+        </span>
+        <span>VidBridge</span>
+      </div>
+      <nav class="tv-nav" id="tv-nav" aria-label="Sections">
+        <button class="nav-btn" type="button" data-nav="home" data-focusable>Home</button>
+        <button class="nav-btn" type="button" data-nav="browse" data-focusable>Browse</button>
+        <button class="nav-btn" type="button" data-nav="search" data-focusable>Search</button>
+        <button class="nav-btn" type="button" data-nav="library" data-focusable>Library</button>
+      </nav>
+      <div class="tv-top-right">
+        <span id="cast-chip" class="cast-chip hidden">
+          <span id="cast-chip-text"></span>
+          <button id="cast-stop-btn" class="chip tiny" type="button" data-focusable>Stop</button>
+        </span>
+        <span id="device-label" class="device-label"></span>
+      </div>
+    </header>
+
+    <main class="tv-main" id="tv-main">
+      <section id="view-notready" class="view hidden"></section>
+      <section id="view-home" class="view hidden"></section>
+      <section id="view-browse" class="view hidden"></section>
+      <section id="view-search" class="view hidden"></section>
+      <section id="view-library" class="view hidden"></section>
+      <section id="view-detail" class="view hidden"></section>
+    </main>
+  </div>
+
+  <div id="player" class="player hidden" tabindex="-1" aria-label="Video player">
+    <video id="video" playsinline preload="metadata"></video>
+    <div id="player-spinner" class="player-spinner"><span class="spinner"></span></div>
+    <div id="player-error" class="player-error hidden">
+      <h2>Playback failed</h2>
+      <p id="player-error-text"></p>
+    </div>
+    <div class="player-top">
+      <div id="player-title" class="player-title"></div>
+      <button id="player-close" class="player-btn" type="button">Close ✕</button>
+    </div>
+    <div class="player-bottom">
+      <div class="player-progress"><div id="player-fill" class="player-progress-fill"></div></div>
+      <div class="player-row">
+        <div id="player-time" class="player-time">0:00 / 0:00</div>
+        <div class="player-buttons">
+          <button id="player-back10" class="player-btn" type="button">−10s</button>
+          <button id="player-toggle" class="player-btn primary" type="button">Play</button>
+          <button id="player-fwd10" class="player-btn" type="button">+10s</button>
+        </div>
+        <div class="player-hint">◀ ▶ seek · OK play/pause · ▲ ▼ volume · Back close</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <script src="/assets/vendor/hls.min.js"></script>
+  <script src="/assets/tv.js"></script>
+</body>
+</html>

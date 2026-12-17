@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VidBridge — Pair this screen</title>
+  <link rel="stylesheet" href="/assets/base.css">
+  <link rel="stylesheet" href="/assets/tv.css">
+</head>
+<body class="tv pair-body">
+  <main class="pair-card card">
+    <div class="pair-logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2.5"/><path d="M8 21h8M12 17v4"/><path d="M10 8.5l4 2.5-4 2.5z" fill="currentColor" stroke="none"/></svg>
+    </div>
+    <h1>Connect this screen</h1>
+    <p class="lead">Enter the 6-digit pairing code shown on the VidBridge dashboard on your PC. If this is a VIDAA / DLNA TV that the PC has discovered on the network, this page pairs automatically within a few seconds.</p>
+    <form id="pair-form" novalidate>
+      <input id="pair-code-input" class="pair-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Pairing code">
+      <input id="pair-name-input" class="pair-name" type="text" maxlength="40" autocomplete="off" placeholder="Screen name (optional), e.g. Living room TV" aria-label="Screen name">
+      <div id="pair-error" class="form-error hidden" role="alert"></div>
+      <button id="pair-submit" class="btn primary block" type="submit">Pair this screen</button>
+    </form>
+    <div id="pair-status" class="pair-status" aria-live="polite"></div>
+    <div class="pair-hint">On the PC, open <code>http://localhost:8099/</code> to see the portal address and pairing code. The PC must stay on and connected to the same Wi-Fi / LAN.</div>
+  </main>
+  <script src="/assets/pair.js"></script>
+</body>
+</html>
