@@ -3,26 +3,297 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VidBridge — Pair this screen</title>
-  <link rel="stylesheet" href="/assets/base.css">
-  <link rel="stylesheet" href="/assets/tv.css">
+  <title>VidBridge - Pair this screen</title>
+  <link rel="icon" href="data:,">
+  <style>
+    /* Self-contained and deliberately old-browser friendly: no CSS variables, grid, flex gaps,
+       aspect-ratio, inset or backdrop-filter, and ES5-only script below. */
+    html, body { margin: 0; padding: 0; background-color: #070a12; }
+    body {
+      color: #eef2ff;
+      font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+      font-size: 18px;
+      line-height: 1.5;
+      text-align: center;
+      padding: 32px 16px;
+      background-color: #070a12;
+      background-image: linear-gradient(160deg, #161233 0%, #070a12 45%, #06202b 100%);
+      background-attachment: fixed;
+    }
+    .pair-card {
+      max-width: 640px;
+      margin: 4vh auto 0;
+      -webkit-box-sizing: border-box;
+      box-sizing: border-box;
+      background-color: #131a2e;
+      background-color: rgba(19, 26, 46, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 20px;
+      padding: 38px 36px 30px;
+      text-align: center;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+    }
+    .pair-logo {
+      width: 66px;
+      height: 66px;
+      margin: 0 auto 18px;
+      border-radius: 20px;
+      background-color: #6f6cff;
+      background-image: linear-gradient(135deg, #7c5cff, #22d3ee);
+      box-shadow: 0 10px 28px rgba(92, 112, 255, 0.45);
+      text-align: center;
+      line-height: 66px;
+    }
+    .pair-logo svg { vertical-align: middle; }
+    h1 {
+      margin: 0 0 12px;
+      font-size: 32px;
+      line-height: 1.15;
+      font-weight: 700;
+      color: #f4f6ff;
+    }
+    .lead {
+      margin: 0 0 24px;
+      color: #b9c3de;
+      font-size: 17px;
+      line-height: 1.55;
+    }
+    #pair-code-input,
+    #pair-name-input {
+      display: block;
+      width: 100%;
+      -webkit-box-sizing: border-box;
+      box-sizing: border-box;
+      border-radius: 16px;
+      outline: none;
+      font-family: inherit;
+    }
+    #pair-code-input {
+      margin: 0 0 14px;
+      padding: 14px 10px 14px 24px;
+      font-size: 44px;
+      line-height: 1.1;
+      letter-spacing: 0.28em;
+      font-weight: 700;
+      font-family: Consolas, "Courier New", monospace;
+      text-align: center;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      background-color: #0a1020;
+      color: #ffffff;
+    }
+    #pair-code-input:focus { border-color: #22d3ee; }
+    #pair-name-input {
+      margin: 0 0 16px;
+      padding: 14px 16px;
+      font-size: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background-color: #0a1020;
+      color: #eef2ff;
+    }
+    #pair-name-input:focus { border-color: #22d3ee; }
+    #pair-error {
+      display: none;
+      margin: 0 0 14px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background-color: #3a1b22;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      color: #fecaca;
+      font-size: 15px;
+      line-height: 1.45;
+      text-align: left;
+    }
+    #pair-submit {
+      display: block;
+      width: 100%;
+      margin: 0;
+      padding: 16px;
+      border: 0;
+      border-radius: 14px;
+      background-color: #6f6cff;
+      background-image: linear-gradient(135deg, #7c5cff, #4f8cff 55%, #22d3ee);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 20px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #pair-submit[disabled] { opacity: 0.6; cursor: default; }
+    .pair-status {
+      margin-top: 14px;
+      min-height: 22px;
+      color: #b9c3de;
+      font-size: 15px;
+    }
+    .pair-hint {
+      margin-top: 18px;
+      color: #8e9bbd;
+      font-size: 15px;
+      line-height: 1.6;
+    }
+    .pair-hint code {
+      font-family: Consolas, "Courier New", monospace;
+      background-color: rgba(255, 255, 255, 0.08);
+      padding: 1px 6px;
+      border-radius: 6px;
+      color: #cfe9ff;
+    }
+  </style>
 </head>
-<body class="tv pair-body">
-  <main class="pair-card card">
+<body>
+  <div class="pair-card">
     <div class="pair-logo" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2.5"/><path d="M8 21h8M12 17v4"/><path d="M10 8.5l4 2.5-4 2.5z" fill="currentColor" stroke="none"/></svg>
+      <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2.5"/><path d="M8 21h8M12 17v4"/><path d="M10 8.5l4 2.5-4 2.5z" fill="#ffffff" stroke="none"/></svg>
     </div>
     <h1>Connect this screen</h1>
     <p class="lead">Enter the 6-digit pairing code shown on the VidBridge dashboard on your PC. If this is a VIDAA / DLNA TV that the PC has discovered on the network, this page pairs automatically within a few seconds.</p>
-    <form id="pair-form" novalidate>
-      <input id="pair-code-input" class="pair-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Pairing code">
-      <input id="pair-name-input" class="pair-name" type="text" maxlength="40" autocomplete="off" placeholder="Screen name (optional), e.g. Living room TV" aria-label="Screen name">
-      <div id="pair-error" class="form-error hidden" role="alert"></div>
-      <button id="pair-submit" class="btn primary block" type="submit">Pair this screen</button>
+    <form id="pair-form" action="/tv" method="get">
+      <input id="pair-code-input" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="000000" aria-label="Pairing code">
+      <input id="pair-name-input" type="text" maxlength="40" autocomplete="off" placeholder="Screen name (optional), e.g. Living room TV" aria-label="Screen name">
+      <div id="pair-error" role="alert"></div>
+      <button id="pair-submit" type="submit">Pair this screen</button>
     </form>
-    <div id="pair-status" class="pair-status" aria-live="polite"></div>
+    <div id="pair-status" aria-live="polite"></div>
     <div class="pair-hint">On the PC, open <code>http://localhost:8099/</code> to see the portal address and pairing code. The PC must stay on and connected to the same Wi-Fi / LAN.</div>
-  </main>
-  <script src="/assets/pair.js"></script>
+  </div>
+  <script>
+    (function () {
+      var form = document.getElementById('pair-form');
+      var codeInput = document.getElementById('pair-code-input');
+      var nameInput = document.getElementById('pair-name-input');
+      var errorBox = document.getElementById('pair-error');
+      var submit = document.getElementById('pair-submit');
+      var statusEl = document.getElementById('pair-status');
+      var busy = false;
+
+      function setError(message) {
+        if (message) {
+          errorBox.textContent = message;
+          errorBox.style.display = 'block';
+        } else {
+          errorBox.style.display = 'none';
+        }
+      }
+
+      function setStatus(message) {
+        statusEl.textContent = message;
+      }
+
+      function cleanDigits() {
+        var digits = codeInput.value.replace(/\D+/g, '');
+        if (digits.length > 6) digits = digits.slice(0, 6);
+        if (codeInput.value !== digits) codeInput.value = digits;
+        return digits;
+      }
+
+      function postPair(code, silent, callback) {
+        if (busy) { if (callback) callback(false); return; }
+        busy = true;
+        var finished = false;
+        var timer = null;
+
+        function finish(ok, data) {
+          if (finished) return;
+          finished = true;
+          busy = false;
+          if (timer) { clearTimeout(timer); timer = null; }
+          if (!silent) {
+            submit.disabled = false;
+            submit.textContent = 'Pair this screen';
+          }
+          if (ok && data && data.ok) {
+            setStatus('Paired. Opening your library...');
+            window.location.replace('/tv');
+            if (callback) callback(true);
+            return;
+          }
+          if (callback) callback(false);
+        }
+
+        if (!silent) {
+          setError('');
+          submit.disabled = true;
+          submit.textContent = 'Pairing...';
+        }
+
+        var xhr;
+        try {
+          xhr = new XMLHttpRequest();
+          xhr.open('POST', '/api/tv/pair', true);
+          xhr.setRequestHeader('Content-Type', 'application/json');
+        } catch (e) {
+          finish(false, null);
+          if (!silent) setError('Cannot reach the VidBridge server on the PC. Check that it is still running and that both devices are on the same network.');
+          return;
+        }
+
+        timer = setTimeout(function () {
+          try { xhr.abort(); } catch (e) {}
+          finish(false, null);
+          if (!silent) setError('Cannot reach the VidBridge server on the PC. Check that it is still running and that both devices are on the same network.');
+        }, 15000);
+
+        xhr.onreadystatechange = function () {
+          if (xhr.readyState !== 4 || finished) return;
+          var data = null;
+          try { data = JSON.parse(xhr.responseText); } catch (e) { data = null; }
+          var ok = xhr.status >= 200 && xhr.status < 300;
+          if (!ok && !silent && !data) {
+            finish(false, null);
+            setError('Cannot reach the VidBridge server on the PC. Check that it is still running and that both devices are on the same network.');
+            return;
+          }
+          finish(ok, data);
+          if (!ok && !silent) {
+            setError((data && data.error) || 'That pairing code is incorrect or has expired. Check the code on the PC dashboard.');
+          }
+        };
+
+        xhr.onerror = function () {
+          if (finished) return;
+          finish(false, null);
+          if (!silent) setError('Cannot reach the VidBridge server on the PC. Check that it is still running and that both devices are on the same network.');
+        };
+
+        try {
+          xhr.send(JSON.stringify({ code: code || '', name: nameInput.value.replace(/^\s+|\s+$/g, '') }));
+        } catch (e) {
+          finish(false, null);
+          if (!silent) setError('Cannot reach the VidBridge server on the PC. Check that it is still running and that both devices are on the same network.');
+        }
+      }
+
+      codeInput.oninput = function () {
+        var digits = cleanDigits();
+        setError('');
+        setStatus(digits.length === 6 ? 'Press Pair this screen (or wait - it pairs automatically).' : '');
+      };
+
+      form.onsubmit = function (event) {
+        if (event && event.preventDefault) event.preventDefault();
+        var code = cleanDigits();
+        if (code.length !== 6) {
+          setError('Enter the full 6-digit code shown on the PC dashboard.');
+          codeInput.focus();
+          return false;
+        }
+        postPair(code, false, null);
+        return false;
+      };
+
+      try { codeInput.focus(); } catch (e) {}
+
+      setInterval(function () {
+        if (document.hidden || codeInput.value.replace(/\s+/g, '')) return;
+        if (!statusEl.textContent) setStatus('Listening for this TV on the PC...');
+        postPair('', true, function (ok) {
+          if (ok) return;
+          if (!document.hidden && !codeInput.value.replace(/\s+/g, '')) {
+            setStatus('Enter the code from the PC dashboard, or wait while the PC looks for this TV.');
+          }
+        });
+      }, 4000);
+    })();
+  </script>
 </body>
 </html>

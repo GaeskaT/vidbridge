@@ -135,8 +135,8 @@ test('auto-pair for freshly discovered TVs, blocked after revoke, disabled by se
     });
 
     const auto = await request(`${env.base}/tv`);
-    assert.equal(auto.status, 302);
-    assert.equal(auto.headers.get('location'), '/tv');
+    assert.equal(auto.status, 200);
+    assert.match(auto.text, /id="player"/);
     const cookie = deviceCookieFrom(auto.setCookies);
     assert.ok(cookie, 'auto-pair issues a device cookie');
     const session = await request(`${env.base}/api/tv/session`, { cookie });
@@ -168,7 +168,9 @@ test('auto-pair for freshly discovered TVs, blocked after revoke, disabled by se
     assert.equal(manual.status, 200);
     assert.ok(deviceCookieFrom(manual.setCookies));
     const autoAgain = await request(`${env.base}/tv`);
-    assert.equal(autoAgain.status, 302);
+    assert.equal(autoAgain.status, 200);
+    assert.match(autoAgain.text, /id="player"/);
+    assert.ok(deviceCookieFrom(autoAgain.setCookies));
 
     // Turning auto-pair off in settings always serves the pair page.
     const off = await request(`${env.base}/api/admin/settings`, { method: 'POST', body: { autoPair: false } });

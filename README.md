@@ -72,8 +72,10 @@ No account handy? Click **Try Demo mode** on the dashboard. Demo mode serves pub
 
 Open the TV portal URL shown on the dashboard (for example `http://192.168.1.20:8099/tv`) in the TV's browser. A QR code on the dashboard encodes the same URL for phones/QR-capable remotes.
 
-- **Auto-pair:** if the TV was discovered by a scan just before it opens `/tv`, and auto-pair is enabled, it is paired immediately with no typing.
+- **Auto-pair:** if the TV was discovered by a scan just before it opens `/tv`, and auto-pair is enabled, it is paired immediately with no typing. The portal HTML is served directly in the same response (no 3xx redirect), because some TV browsers drop cookies set on redirects.
 - **Code pairing:** otherwise the TV shows a pairing page. Type the 6-digit code shown on the PC dashboard (it rotates after every successful pairing and expires after 10 minutes). The pair page also polls for auto-pair in the background when the code box is empty.
+
+TV browser compatibility: both TV pages are built for the old Chromium builds inside VIDAA / Hisense TVs (Odin Chromium 74+ on VIDAA 4/5/6). The pairing page is fully self-contained (inline CSS and an ES5-only script, no external stylesheets or scripts, no CSS variables/grid/flex-gap/aspect-ratio), so it renders even when a TV browser chokes on modern CSS. The portal (`tv.html` + `tv.js` + `tv.css`) avoids post-ES2019 syntax and newer DOM APIs (no `??`, `?.`, `replaceChildren`, `inset` or `aspect-ratio`) and includes padding-box fallbacks for poster art on Chromium older than 88.
 
 Paired TVs get an HttpOnly cookie (`vb_device`, 1 year). Each TV appears in the dashboard's Paired TVs card and can be revoked at any time. Revoking a device also blocks auto-pair for that TV's IP so it cannot silently pair itself again; pairing manually with the code lifts the block.
 
@@ -130,6 +132,7 @@ The first time `node server.js` listens on the LAN, Windows Defender Firewall ma
 
 - **TV cannot open the portal URL** - make sure the TV and PC are on the same router/network and firewall allows inbound TCP 8099. The PC's IP is on the dashboard; some routers isolate Wi-Fi clients from each other ("AP isolation").
 - **TV not discovered** - press Scan, then Deep scan. Auto-pair needs a fresh discovery (within 10 minutes) of the TV's IP.
+- **Blank / white TV screen instead of the pairing page** - the pair page is self-contained, so a white screen here means the TV never loaded the page at all: re-check the URL (`http://<PC-IP>:8099/tv`, plain `http`, not `https`), the firewall, and that the TV browser has cookies enabled. If the pair page works but the portal after pairing is blank, the TV's browser is probably older than Chromium 74 (VIDAA 4+ is fine; some 2015-2017 Hisense browsers are Chrome 47-class); open `whatismybrowser.com` on the TV and check its Chromium version. Pairing itself works on the ES5 pair page even when the portal JS cannot run.
 - **A source says Unavailable** - it is torrent-only or not a direct HTTP(S) link. Install a stream add-on that returns direct links for your account.
 - **A source fails to play** - the source may be offline, geo-blocked, DRM protected, or use a codec the TV browser cannot decode. Try another source.
 - **Forgot paired TVs** - revoke them on the dashboard, or delete `~/.vidbridge/config.json` while the server is stopped.

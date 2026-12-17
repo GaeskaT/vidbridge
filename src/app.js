@@ -381,8 +381,10 @@ export async function createApp(options = {}) {
     }
     const paired = tryAutoPair(ctx.remoteIp);
     if (paired) {
-      ctx.res.writeHead(302, { 'set-cookie': devices.cookie(paired.token), location: '/tv', 'cache-control': 'no-store' });
-      ctx.res.end();
+      // Serve the portal directly instead of redirecting: some TV browsers drop cookies set on
+      // 3xx responses, which leaves them looping or on a blank page.
+      ctx.res.setHeader('set-cookie', devices.cookie(paired.token));
+      servePublic(ctx.res, 'tv.html');
       return;
     }
     servePublic(ctx.res, 'pair.html');

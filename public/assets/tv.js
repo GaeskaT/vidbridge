@@ -19,6 +19,16 @@
     return node;
   }
 
+  // Element.replaceChildren is Chrome 86+; VIDAA TVs run Chromium 74.
+  function setChildren(node, ...children) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+    for (const child of children.flat(6)) {
+      if (child === null || child === undefined || child === false) continue;
+      node.appendChild(child.nodeType ? child : document.createTextNode(String(child)));
+    }
+    return node;
+  }
+
   const FOCUSABLE = '[data-focusable]:not([disabled])';
   const VIEWS = ['notready', 'home', 'browse', 'search', 'library', 'detail'];
 
@@ -292,13 +302,13 @@
   }
 
   function renderLoading(view, message) {
-    view.replaceChildren(el('div', { class: 'loading-block' }, el('span', { class: 'spinner big' }), el('div', { text: message })));
+    setChildren(view, el('div', { class: 'loading-block' }, el('span', { class: 'spinner big' }), el('div', { text: message })));
   }
 
   function renderErrorView(view, title, message, retry) {
     const button = el('button', { class: 'chip primary-chip', type: 'button', 'data-focusable': '', text: 'Retry' });
     button.addEventListener('click', retry);
-    view.replaceChildren(el('div', { class: 'empty-state' }, el('h2', { text: title }), el('p', { text: message }), button));
+    setChildren(view, el('div', { class: 'empty-state' }, el('h2', { text: title }), el('p', { text: message }), button));
   }
 
   async function showView(name) {
@@ -389,7 +399,7 @@
       }
       if (S.view !== 'browse') return;
       if (!S.browse.catalogs.length) {
-        view.replaceChildren(viewHead('Browse', 'No catalogs found'));
+        setChildren(view, viewHead('Browse', 'No catalogs found'));
         const reload = el('button', { class: 'chip primary-chip', type: 'button', 'data-focusable': '', text: 'Reload catalogs' });
         reload.addEventListener('click', () => {
           S.browse = null;
@@ -515,7 +525,7 @@
 
   function renderHome() {
     const view = $('#view-home');
-    view.replaceChildren();
+    setChildren(view);
     const data = S.home || { continueWatching: [], library: [], rows: [] };
     const sub = S.session && S.session.demo ? 'Demo library' : S.session && S.session.account && S.session.account.name ? `Stremio · ${S.session.account.name}` : 'Stremio';
     view.append(viewHead('Home', sub));
@@ -548,7 +558,7 @@
 
   function renderLibrary() {
     const view = $('#view-library');
-    view.replaceChildren();
+    setChildren(view);
     const data = S.home || { continueWatching: [], library: [], rows: [] };
     view.append(viewHead('My Library', `${data.library.length} title${data.library.length === 1 ? '' : 's'} saved${S.session && S.session.demo ? ' · Demo mode' : ''}`));
     if (data.continueWatching.length) {
@@ -641,7 +651,7 @@
     const view = $('#view-browse');
     const holder = $('#browse-results', view);
     if (!holder) return;
-    holder.replaceChildren(...buildBrowseResultsNodes());
+    setChildren(holder, ...buildBrowseResultsNodes());
     if (typeof focusIndex === 'number' && focusIndex >= 0) {
       focusAfterRender(() => {
         if (S.view !== 'browse') return;
@@ -710,7 +720,7 @@
 
   function renderBrowse() {
     const view = $('#view-browse');
-    view.replaceChildren(...buildBrowseControlsNodes());
+    setChildren(view, ...buildBrowseControlsNodes());
     const results = el('div', { id: 'browse-results' });
     for (const node of buildBrowseResultsNodes()) results.append(node);
     view.append(results);
@@ -852,7 +862,7 @@
   function renderSearch() {
     const view = $('#view-search');
     const search = S.search;
-    view.replaceChildren();
+    setChildren(view);
     view.append(viewHead('Search', 'Search across every add-on in your collection'));
 
     const input = el('input', {
@@ -912,7 +922,7 @@
       const status = $('#search-status');
       if (status) status.textContent = `Searching for “${q}”…`;
       const results = $('#search-results');
-      if (results) results.replaceChildren();
+      if (results) setChildren(results);
     }
     try {
       const res = await tvApi(`/api/tv/search?q=${encodeURIComponent(q)}`);
@@ -949,8 +959,9 @@
     const out = [];
     raw.forEach((video, index) => {
       if (!video || typeof video !== 'object' || !video.id) return;
-      const season = Number(video.season ?? 0);
-      const episode = Number(video.episode ?? video.number ?? index + 1);
+      // Avoid ?? and other post-ES2019 syntax: VIDAA TVs ship Chromium 74, which fails to parse it.
+      const season = Number(video.season != null ? video.season : 0);
+      const episode = Number(video.episode != null ? video.episode : (video.number != null ? video.number : index + 1));
       if (!Number.isFinite(season) || !Number.isFinite(episode)) return;
       out.push({
         id: String(video.id),
@@ -1009,7 +1020,7 @@
         const first = detail.videos[0] || null;
         let chosen = libVideo;
         if (!chosen && first) {
-          const season = libState.season ?? first.season;
+          const season = libState.season != null ? libState.season : first.season;
           chosen = detail.videos.find((video) => video.season === season) || first;
         }
         detail.season = chosen ? chosen.season : null;
@@ -1042,7 +1053,7 @@
   function renderDetailView(detail) {
     if (S.detail !== detail || S.view !== 'detail') return;
     const view = $('#view-detail');
-    view.replaceChildren();
+    setChildren(view);
 
     if (detail.loading) {
       view.append(
@@ -1742,7 +1753,7 @@
   function renderNotReady(view) {
     const retry = el('button', { class: 'chip primary-chip', type: 'button', 'data-focusable': '', text: 'Check again' });
     retry.addEventListener('click', () => initSession());
-    view.replaceChildren(
+    setChildren(view, 
       el(
         'div',
         { class: 'notready-card card' },
@@ -1767,7 +1778,7 @@
       S.ready = false;
       const retry = el('button', { class: 'chip primary-chip', type: 'button', 'data-focusable': '', text: 'Retry' });
       retry.addEventListener('click', () => initSession());
-      view.replaceChildren(el('div', { class: 'notready-card card' }, el('h1', { text: 'Connection problem' }), el('p', { text: err.message }), retry));
+      setChildren(view, el('div', { class: 'notready-card card' }, el('h1', { text: 'Connection problem' }), el('p', { text: err.message }), retry));
       focusAfterRender(() => focusFirst(view));
       return;
     }
