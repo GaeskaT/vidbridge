@@ -128,11 +128,19 @@ The Stremio add-on protocol used is the standard one: descriptor `transportUrl` 
 
 The first time `node server.js` listens on the LAN, Windows Defender Firewall may ask for permission. Allow it on **Private networks** so TVs can reach port 8099. If you missed the prompt, allow Node.js (or TCP 8099 inbound) for private networks in Windows Firewall settings.
 
+If the TV says the site cannot be reached / took too long (or shows a blank screen), check that an allow rule actually exists: Windows often suppresses its prompt when the Wi-Fi network is marked **Public** and then silently drops inbound connections. Create a rule scoped to the local subnet only (Administrator terminal):
+
+```
+netsh advfirewall firewall add rule name="VidBridge-TCP-8099" dir=in action=allow protocol=TCP localport=8099 remoteip=localsubnet profile=any
+```
+
+Only devices on the same subnet can reach port 8099; nothing is exposed to the internet.
+
 ## Troubleshooting
 
 - **TV cannot open the portal URL** - make sure the TV and PC are on the same router/network and firewall allows inbound TCP 8099. The PC's IP is on the dashboard; some routers isolate Wi-Fi clients from each other ("AP isolation").
 - **TV not discovered** - press Scan, then Deep scan. Auto-pair needs a fresh discovery (within 10 minutes) of the TV's IP.
-- **Blank / white TV screen instead of the pairing page** - the pair page is self-contained, so a white screen here means the TV never loaded the page at all: re-check the URL (`http://<PC-IP>:8099/tv`, plain `http`, not `https`), the firewall, and that the TV browser has cookies enabled. If the pair page works but the portal after pairing is blank, the TV's browser is probably older than Chromium 74 (VIDAA 4+ is fine; some 2015-2017 Hisense browsers are Chrome 47-class); open `whatismybrowser.com` on the TV and check its Chromium version. Pairing itself works on the ES5 pair page even when the portal JS cannot run.
+- **Blank / white TV screen instead of the pairing page** - if the TV says the site cannot be reached / took too long (or shows a plain white page), the TV is not reaching the PC: check the URL (`http://<PC-IP>:8099/tv`, plain `http`, not `https`), and that a firewall allow rule exists (see Windows firewall above). The server console prints one `[tv]` line per request from another device - IP, method, path, status, which page was served, and the TV browser's User-Agent - so you can see whether the TV connected at all and which browser it runs. If the portal page loads but stays empty, wait 8 seconds: an ES5 watchdog shows a panel with the script error and the TV's User-Agent instead of a blank screen. The pair page is self-contained ES5, so pairing still works when the portal script cannot run (pre-Chromium-74 browsers, for example Chrome 47-class Hisense sets; open `whatismybrowser.com` on the TV to check its Chromium version).
 - **A source says Unavailable** - it is torrent-only or not a direct HTTP(S) link. Install a stream add-on that returns direct links for your account.
 - **A source fails to play** - the source may be offline, geo-blocked, DRM protected, or use a codec the TV browser cannot decode. Try another source.
 - **Forgot paired TVs** - revoke them on the dashboard, or delete `~/.vidbridge/config.json` while the server is stopped.

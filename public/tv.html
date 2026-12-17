@@ -69,6 +69,42 @@
 
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
+  <script>
+    /* ES5 watchdog: if tv.js cannot load or run on this TV browser, show what went wrong
+       instead of leaving an empty page. tv.js sets __vbBooted and removes #vb-boot-error. */
+    (function () {
+      var errors = [];
+      window.__vbErrors = errors;
+      window.onerror = function (msg, src, line) {
+        errors.push(String(msg) + ' @ ' + String(src || '').split('/').pop() + ':' + line);
+      };
+      setTimeout(function () {
+        if (window.__vbBooted) return;
+        var main = document.getElementById('tv-main');
+        if (!main) return;
+        var box = document.createElement('div');
+        box.id = 'vb-boot-error';
+        box.style.cssText = 'max-width:900px;margin:48px auto;padding:34px 30px;border-radius:18px;background:#131a2e;border:1px solid rgba(255,255,255,0.14);color:#eef2ff;font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.6;text-align:center;';
+        var h = document.createElement('h1');
+        h.style.cssText = 'margin:0 0 12px;font-size:30px;';
+        h.textContent = 'The portal could not start on this TV browser';
+        var p1 = document.createElement('p');
+        p1.style.cssText = 'margin:0 0 14px;color:#b9c3de;';
+        p1.textContent = 'VidBridge is paired and the server is reachable, but this TV browser could not run the portal script. Please send this screen to the PC:';
+        var p2 = document.createElement('p');
+        p2.style.cssText = 'margin:0 0 10px;color:#fecaca;font-family:Consolas,monospace;font-size:16px;word-break:break-word;';
+        p2.textContent = errors.length ? errors.join(' | ') : 'No script error was reported (tv.js failed to load).';
+        var p3 = document.createElement('p');
+        p3.style.cssText = 'margin:0;color:#8e9bbd;font-family:Consolas,monospace;font-size:13px;word-break:break-word;';
+        p3.textContent = navigator.userAgent;
+        box.appendChild(h);
+        box.appendChild(p1);
+        box.appendChild(p2);
+        box.appendChild(p3);
+        main.appendChild(box);
+      }, 8000);
+    })();
+  </script>
   <script src="/assets/vendor/hls.min.js"></script>
   <script src="/assets/tv.js"></script>
 </body>

@@ -2,6 +2,16 @@
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
+  // Some TV browsers parse ES6 but reject ES2018 object spread and ES2019
+  // optional catch binding / Array.prototype.flat; keep this file to ES2017.
+  function flattenChildren(list, out) {
+    for (let i = 0; i < list.length; i += 1) {
+      if (Array.isArray(list[i])) flattenChildren(list[i], out);
+      else out.push(list[i]);
+    }
+    return out;
+  }
+
   function el(tag, attrs = {}, ...children) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(attrs || {})) {
@@ -12,7 +22,7 @@
       else if (key.startsWith('on') && typeof value === 'function') node.addEventListener(key.slice(2), value);
       else node.setAttribute(key, value === true ? '' : String(value));
     }
-    for (const child of children.flat(6)) {
+    for (const child of flattenChildren(children, [])) {
       if (child === null || child === undefined || child === false) continue;
       node.append(child.nodeType ? child : document.createTextNode(String(child)));
     }
@@ -22,7 +32,7 @@
   // Element.replaceChildren is Chrome 86+; VIDAA TVs run Chromium 74.
   function setChildren(node, ...children) {
     while (node.firstChild) node.removeChild(node.firstChild);
-    for (const child of children.flat(6)) {
+    for (const child of flattenChildren(children, [])) {
       if (child === null || child === undefined || child === false) continue;
       node.appendChild(child.nodeType ? child : document.createTextNode(String(child)));
     }
@@ -56,7 +66,7 @@
     try {
       const doc = new DOMParser().parseFromString(str, 'text/html');
       return (doc.body.textContent || '').replace(/[ \t]+\n/g, '\n').trim();
-    } catch {
+    } catch (err) {
       return str.replace(/<[^>]*>/g, ' ').trim();
     }
   }
@@ -97,13 +107,13 @@
     let res;
     try {
       res = await fetch(path, init);
-    } catch {
+    } catch (err) {
       throw new Error('The host PC is not reachable. Check that it is still on and connected to the same network.');
     }
     let data = null;
     try {
       data = await res.json();
-    } catch {}
+    } catch (err) {}
     if (res.status === 401) {
       window.location.reload();
       throw new Error('This screen is no longer paired.');
@@ -140,10 +150,10 @@
     const inShelf = !!target.closest('.shelf');
     try {
       target.scrollIntoView({ block: 'nearest', inline: inShelf ? 'center' : 'nearest', behavior: 'smooth' });
-    } catch {
+    } catch (err) {
       try {
         target.scrollIntoView();
-      } catch {}
+      } catch (err) {}
     }
   }
 
@@ -151,7 +161,7 @@
     if (!target) return;
     try {
       target.focus({ preventScroll: true });
-    } catch {
+    } catch (err) {
       target.focus();
     }
     scrollToShow(target);
@@ -630,16 +640,17 @@
       return nodes;
     }
     const grid = el('div', { class: 'meta-grid' });
-    for (const meta of b.metas) grid.append(makeCard({ ...meta, type: meta.type || catalog.type }));
+    for (const meta of b.metas) grid.append(makeCard(Object.assign({}, meta, { type: meta.type || catalog.type })));
     nodes.push(grid);
     if (b.hasMore || b.loadingMore) {
-      const button = el('button', {
+      const buttonAttrs = {
         class: 'chip load-more-btn',
         type: 'button',
         'data-focusable': '',
         text: b.loadingMore ? 'Loading more…' : 'Load more',
-        ...(b.loadingMore ? { disabled: '' } : {}),
-      });
+      };
+      if (b.loadingMore) buttonAttrs.disabled = '';
+      const button = el('button', buttonAttrs);
       button.addEventListener('click', () => loadBrowseCatalog({ focus: 'results', append: true }));
       nodes.push(el('div', { class: 'load-more-row' }, button));
     }
@@ -897,7 +908,7 @@
       retry.addEventListener('click', () => runSearch(search.query));
       results.append(retry);
     } else if (search.metas && search.metas.length) {
-      for (const meta of search.metas) results.append(makeCard({ ...meta, type: meta.type || 'movie' }));
+      for (const meta of search.metas) results.append(makeCard(Object.assign({}, meta, { type: meta.type || 'movie' })));
     }
     view.append(results);
   }
@@ -1010,7 +1021,7 @@
       const res = await tvApi(`/api/tv/meta?type=${encodeURIComponent(type)}&id=${encodeURIComponent(id)}`);
       if (S.detail !== detail) return;
       const meta = res.meta || {};
-      detail.meta = { ...meta, id: meta.id || id, type: meta.type || type, name: meta.name || (seed && seed.name) || id };
+      detail.meta = Object.assign({}, meta, { id: meta.id || id, type: meta.type || type, name: meta.name || (seed && seed.name) || id });
       detail.addonName = res.addonName || null;
       detail.videos = type === 'series' ? normalizeVideos(meta) : [];
       detail.loading = false;
@@ -1363,7 +1374,7 @@
     try {
       const res = await tvApi('/api/tv/tvs');
       S.castTvs = Array.isArray(res.tvs) ? res.tvs : [];
-    } catch {
+    } catch (err) {
       S.castTvs = [];
     }
   }
@@ -1429,7 +1440,7 @@
   function isHlsUrl(url) {
     try {
       return /\.m3u8$/i.test(new URL(url).pathname);
-    } catch {
+    } catch (err) {
       return /\.m3u8(\?|$)/i.test(String(url || ''));
     }
   }
@@ -1468,24 +1479,24 @@
     if (player && player.hls) {
       try {
         player.hls.destroy();
-      } catch {}
+      } catch (err) {}
       player.hls = null;
     }
     const video = $('#video');
     try {
       video.pause();
-    } catch {}
+    } catch (err) {}
     video.removeAttribute('src');
     try {
       video.load();
-    } catch {}
+    } catch (err) {}
   }
 
   function openPlayer(opts) {
     cleanupMedia();
     const player = $('#player');
     const video = $('#video');
-    const P = { ...opts, hls: null, lastReportAt: Date.now(), lastReportPos: 0, finishedSent: false, closing: false, durationMs: 0, resumeApplied: false };
+    const P = Object.assign({}, opts, { hls: null, lastReportAt: Date.now(), lastReportPos: 0, finishedSent: false, closing: false, durationMs: 0, resumeApplied: false });
     S.player = P;
     $('#player-title').textContent = P.title;
     $('#player-error').classList.add('hidden');
@@ -1510,14 +1521,14 @@
             try {
               hls.startLoad();
               return;
-            } catch {}
+            } catch (err) {}
           }
           if (data.type === Hls.ErrorTypes.MEDIA_ERROR && retries < 2) {
             retries += 1;
             try {
               hls.recoverMediaError();
               return;
-            } catch {}
+            } catch (err) {}
           }
           showPlayerError();
         });
@@ -1567,7 +1578,7 @@
     const next = Math.max(0, Math.min(duration, (Number.isFinite(video.currentTime) ? video.currentTime : 0) + seconds));
     try {
       video.currentTime = next;
-    } catch {}
+    } catch (err) {}
     updatePlayerUi();
   }
 
@@ -1578,7 +1589,7 @@
     if (video.ended) {
       try {
         video.currentTime = 0;
-      } catch {}
+      } catch (err) {}
       P.finishedSent = false;
     }
     if (video.paused) {
@@ -1650,7 +1661,7 @@
       try {
         const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
         if (navigator.sendBeacon('/api/tv/progress', blob)) return Promise.resolve(null);
-      } catch {}
+      } catch (err) {}
     }
     return tvApi('/api/tv/progress', { method: 'POST', body: payload }).catch(() => null);
   }
@@ -1693,7 +1704,7 @@
           try {
             video.currentTime = P.resumeMs / 1000;
             toast(`Resumed at ${fmtTime(P.resumeMs / 1000)}`, '');
-          } catch {}
+          } catch (err) {}
         }
       }
       if (Number.isFinite(video.duration) && video.duration > 0) P.durationMs = Math.round(video.duration * 1000);
@@ -1839,4 +1850,8 @@
 
   wire();
   initSession();
+  // Signals the ES5 watchdog in tv.html that the portal script parsed and started.
+  window.__vbBooted = true;
+  const bootError = document.getElementById('vb-boot-error');
+  if (bootError) bootError.remove();
 })();

@@ -376,6 +376,7 @@ export async function createApp(options = {}) {
   route('GET', '/tv', async (ctx) => {
     const device = devices.authenticate(ctx.req);
     if (device) {
+      ctx.res.vbPage = 'portal';
       servePublic(ctx.res, 'tv.html');
       return;
     }
@@ -383,10 +384,12 @@ export async function createApp(options = {}) {
     if (paired) {
       // Serve the portal directly instead of redirecting: some TV browsers drop cookies set on
       // 3xx responses, which leaves them looping or on a blank page.
+      ctx.res.vbPage = 'auto-paired portal';
       ctx.res.setHeader('set-cookie', devices.cookie(paired.token));
       servePublic(ctx.res, 'tv.html');
       return;
     }
+    ctx.res.vbPage = 'pair page';
     servePublic(ctx.res, 'pair.html');
   });
 
@@ -605,6 +608,13 @@ export async function createApp(options = {}) {
     }
     const remoteIp = normalizeIp(req.socket.remoteAddress || '');
     const port = getPort();
+    if (!isLoopback(remoteIp) && url.pathname !== '/api/tv/progress') {
+      const ua = String(req.headers['user-agent'] || '').replace(/\s+/g, ' ').slice(0, 200);
+      res.once('finish', () => {
+        const page = res.vbPage ? ` (${res.vbPage})` : '';
+        console.log(`[tv] ${remoteIp} ${req.method} ${url.pathname} -> ${res.statusCode}${page}${ua ? ` | ${ua}` : ''}`);
+      });
+    }
     try {
       const relayMatch = /^\/r\/([a-f0-9]+)\/?$/.exec(url.pathname);
       if (relayMatch) {
