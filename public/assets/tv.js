@@ -55,6 +55,8 @@
     castTvs: [],
     casting: null,
     player: null,
+    focusTarget: null,
+    virtualPointer: false,
   };
 
   // ---------- basic helpers ----------
@@ -153,7 +155,10 @@
   // ---------- focus / D-pad ----------
 
   function visibleFocusables(root = document) {
-    return $$(FOCUSABLE, root).filter((node) => node.offsetParent !== null && !node.closest('.hidden') && !node.closest('#player'));
+    return $$(FOCUSABLE, root).filter((node) => {
+      if (node.offsetParent === null || node.closest('.hidden')) return false;
+      return S.player ? !!node.closest('#player') : !node.closest('#player');
+    });
   }
 
   // Manual scrolling: WebKit versions without scrollIntoView options treat an options object
@@ -228,15 +233,17 @@
     return '';
   }
 
-  function activateFocused(event) {
+  function activateFocused() {
     const active = document.activeElement;
-    if (!active || !active.matches || !active.matches(FOCUSABLE)) return;
-    event.preventDefault();
-    active.click();
+    const target = active && active.matches && active.matches(FOCUSABLE) ? active : null;
+    if (!target) return false;
+    target.click();
+    return true;
   }
 
   function focusEl(target) {
     if (!target) return;
+    S.focusTarget = target;
     try {
       target.focus({ preventScroll: true });
     } catch (err) {
@@ -259,7 +266,8 @@
   function moveFocus(direction) {
     const candidates = visibleFocusables(document);
     if (!candidates.length) return;
-    const current = document.activeElement;
+    const tracked = S.focusTarget && document.documentElement.contains(S.focusTarget) && S.focusTarget.offsetParent !== null ? S.focusTarget : null;
+    const current = tracked || document.activeElement;
     if (!current || !candidates.includes(current)) {
       const activeView = $('.view:not(.hidden)');
       focusEl((activeView && visibleFocusables(activeView)[0]) || candidates[0]);
@@ -311,54 +319,80 @@
     if (best) focusEl(best);
   }
 
-  function onKeyDown(event) {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const action = keyAction(event);
-    if (!action) return;
+  // Shared by keyboard events and the pointer-remote adapter; returns true when handled.
+  function handleInputAction(action) {
+    if (!action) return false;
     if (S.player) {
-      handlePlayerKey(event, action);
-      return;
+      if (action === 'back' || action === 'backspace') {
+        closePlayer();
+        return true;
+      }
+      if (action === 'up') {
+        adjustVolume(0.1);
+        return true;
+      }
+      if (action === 'down') {
+        adjustVolume(-0.1);
+        return true;
+      }
+      const active = document.activeElement;
+      const onBtn = !!(active && active.matches && active.matches(FOCUSABLE) && active.closest && active.closest('#player'));
+      if (action === 'left' || action === 'right' || action === 'prev' || action === 'next') {
+        if (onBtn) {
+          moveFocus(action === 'left' || action === 'prev' ? 'left' : 'right');
+          return true;
+        }
+        seekBy(action === 'left' || action === 'prev' ? -10 : 10);
+        return true;
+      }
+      if (action === 'space' || action === 'enter' || action === 'playpause' || action === 'play' || action === 'pause' || action === 'stop') {
+        if (action === 'enter' && onBtn) active.click();
+        else togglePlay();
+        return true;
+      }
+      return false;
     }
     const active = document.activeElement;
     const isInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
     if (isInput) {
       if (action === 'down') {
-        event.preventDefault();
         const view = active.closest('.view');
         const list = view ? visibleFocusables(view).filter((node) => node !== active) : [];
         const bottom = active.getBoundingClientRect().bottom;
         const next = list.find((node) => node.getBoundingClientRect().top >= bottom - 10) || list[0];
         if (next) focusEl(next);
-      } else if (action === 'up') {
-        event.preventDefault();
+        return true;
+      }
+      if (action === 'up') {
         const nav = $('.nav-btn.active') || $('.nav-btn');
         if (nav) focusEl(nav);
-      } else if (action === 'back') {
-        event.preventDefault();
+        return true;
+      }
+      if (action === 'back') {
         active.blur();
         const view = active.closest('.view');
         if (view) focusFirst(view);
+        return true;
       }
-      return;
+      return false;
     }
-    if (action === 'left') {
-      event.preventDefault();
-      moveFocus('left');
-    } else if (action === 'right') {
-      event.preventDefault();
-      moveFocus('right');
-    } else if (action === 'up') {
-      event.preventDefault();
-      moveFocus('up');
-    } else if (action === 'down') {
-      event.preventDefault();
-      moveFocus('down');
-    } else if (action === 'back' || action === 'backspace') {
-      event.preventDefault();
+    if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
+      moveFocus(action);
+      return true;
+    }
+    if (action === 'back' || action === 'backspace') {
       handleBack();
-    } else if (action === 'enter') {
-      activateFocused(event);
+      return true;
     }
+    if (action === 'enter') return activateFocused();
+    return false;
+  }
+
+  function onKeyDown(event) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const action = keyAction(event);
+    if (!action) return;
+    if (handleInputAction(action)) event.preventDefault();
   }
 
   function handleBack() {
@@ -1587,7 +1621,9 @@
     $('#player-time').textContent = '0:00 / --:--';
     $('#player-toggle').textContent = 'Pause';
     player.classList.remove('hidden');
-    player.focus({ preventScroll: true });
+    const playerToggle = $('#player-toggle');
+    if (playerToggle && playerToggle.matches && playerToggle.matches(FOCUSABLE)) focusEl(playerToggle);
+    else player.focus({ preventScroll: true });
 
     if (P.isHls) {
       const Hls = window.Hls;
@@ -1687,28 +1723,6 @@
     video.volume = next;
     video.muted = next === 0;
     toast(`Volume ${Math.round(next * 100)}%`, '');
-  }
-
-  function handlePlayerKey(event, action) {
-    if (action === 'back' || action === 'backspace') {
-      event.preventDefault();
-      closePlayer();
-    } else if (action === 'left' || action === 'prev') {
-      event.preventDefault();
-      seekBy(-10);
-    } else if (action === 'right' || action === 'next') {
-      event.preventDefault();
-      seekBy(10);
-    } else if (action === 'space' || action === 'enter' || action === 'playpause' || action === 'play' || action === 'pause' || action === 'stop') {
-      event.preventDefault();
-      togglePlay();
-    } else if (action === 'up') {
-      event.preventDefault();
-      adjustVolume(0.1);
-    } else if (action === 'down') {
-      event.preventDefault();
-      adjustVolume(-0.1);
-    }
   }
 
   function reportProgress(finished, useBeacon = false) {
@@ -1885,7 +1899,159 @@
     await showView('home');
   }
 
+  // Opened with /tv?diag=1: shows the last input events on screen and reports each one to the
+  // server console (as a 404 /api/tv/diag/... request, which the [tv] logger prints).
+  function setupDiag() {
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:99999;max-width:92vw;max-height:46vh;overflow:hidden;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,0.82);color:#7cffb2;font:14px/1.35 Consolas,monospace;white-space:pre-wrap;word-break:break-all;pointer-events:none;';
+    document.body.appendChild(box);
+    const lines = [];
+    let lastMoveAt = 0;
+    let lastMoveX = -999;
+    let lastMoveY = -999;
+    let sent = 0;
+    let moveSent = 0;
+    function describe(node) {
+      if (!node || !node.tagName) return 'none';
+      let s = node.tagName.toLowerCase();
+      if (typeof node.className === 'string' && node.className) s += '.' + node.className.split(/\s+/).slice(0, 2).join('.');
+      if (node.id) s += '#' + node.id;
+      return s;
+    }
+    function push(line, noisy) {
+      lines.push(line);
+      if (lines.length > 11) lines.shift();
+      box.textContent = lines.join('\n');
+      if (noisy) {
+        if (moveSent >= 40) return;
+        moveSent += 1;
+      } else if (sent >= 300) {
+        return;
+      } else {
+        sent += 1;
+      }
+      fetch('/api/tv/diag/' + encodeURIComponent(line)).catch((err) => {});
+    }
+    push('diag ' + Math.round(window.innerWidth) + 'x' + Math.round(window.innerHeight));
+    document.addEventListener('keydown', (event) => {
+      push('KD key=' + String(event.key) + ' code=' + String(event.keyCode || event.which) + ' ' + describe(event.target));
+      setTimeout(() => { push('AF ' + describe(document.activeElement)); }, 80);
+    }, true);
+    document.addEventListener('keyup', (event) => {
+      push('KU key=' + String(event.key) + ' code=' + String(event.keyCode || event.which));
+    }, true);
+    document.addEventListener('mousedown', (event) => {
+      push('MD ' + Math.round(event.clientX) + ',' + Math.round(event.clientY) + ' ' + describe(event.target));
+    }, true);
+    document.addEventListener('click', (event) => {
+      push('CL ' + Math.round(event.clientX) + ',' + Math.round(event.clientY) + ' ' + describe(event.target));
+    }, true);
+    document.addEventListener('mouseover', (event) => {
+      push('MO ' + Math.round(event.clientX) + ',' + Math.round(event.clientY) + ' ' + describe(event.target), true);
+    }, true);
+    document.addEventListener('mousemove', (event) => {
+      const now = Date.now();
+      if (now - lastMoveAt < 450) return;
+      lastMoveAt = now;
+      const x = Math.round(event.clientX);
+      const y = Math.round(event.clientY);
+      const dx = x - lastMoveX;
+      const dy = y - lastMoveY;
+      lastMoveX = x;
+      lastMoveY = y;
+      push('MM ' + x + ',' + y + ' d=' + dx + ',' + dy, true);
+    }, true);
+  }
+
+  // Some TV browsers have no D-pad events at all: the remote just nudges an on-screen mouse
+  // pointer a few pixels per press. Translate those nudges into card-to-card focus moves and
+  // turn clicks into "activate the focused item" so the remote behaves like a normal D-pad.
+  function wantsPointerNav() {
+    const ua = navigator.userAgent || '';
+    return /iPad|SmartTV|SMART-TV|VIDAA|BRAVIA|Web0S|Tizen|HbbTV|AFT[BM]|Android TV/i.test(ua);
+  }
+
+  function setupVirtualPointer() {
+    S.virtualPointer = true;
+    document.body.classList.add('vb-pointer-nav');
+    const STEP = 12;
+    let accX = 0;
+    let accY = 0;
+    let lastX = null;
+    let lastY = null;
+    let synthClick = false;
+
+    function step(dx, dy) {
+      const ax = Math.abs(dx);
+      const ay = Math.abs(dy);
+      if (ax && ay) {
+        if (ax >= ay) dy = 0;
+        else dx = 0;
+      }
+      accX += dx;
+      accY += dy;
+      if (Math.abs(accX) >= Math.abs(accY) && Math.abs(accX) >= STEP) {
+        accY = 0;
+        const dir = accX > 0 ? 'right' : 'left';
+        let n = Math.min(4, Math.floor(Math.abs(accX) / STEP));
+        accX -= (accX > 0 ? 1 : -1) * n * STEP;
+        for (let i = 0; i < n; i += 1) handleInputAction(dir);
+      } else if (Math.abs(accY) >= STEP) {
+        accX = 0;
+        const dir = accY > 0 ? 'down' : 'up';
+        let n = Math.min(4, Math.floor(Math.abs(accY) / STEP));
+        accY -= (accY > 0 ? 1 : -1) * n * STEP;
+        for (let i = 0; i < n; i += 1) handleInputAction(dir);
+      }
+    }
+
+    document.addEventListener('mousemove', (event) => {
+      const x = event.clientX;
+      const y = event.clientY;
+      if (lastX === null) {
+        lastX = x;
+        lastY = y;
+        return;
+      }
+      const dx = x - lastX;
+      const dy = y - lastY;
+      lastX = x;
+      lastY = y;
+      if (dx || dy) step(dx, dy);
+    }, true);
+
+    document.addEventListener('mousedown', (event) => {
+      if (synthClick) return;
+      const target = event.target;
+      if (target && target.closest && target.closest('input, textarea')) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
+
+    document.addEventListener('click', (event) => {
+      if (synthClick) return;
+      const raw = event.target;
+      if (raw && raw.closest && raw.closest('input, textarea')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      let target = S.focusTarget;
+      const usable = target && document.documentElement.contains(target) && target.matches && target.matches(FOCUSABLE) && target.offsetParent !== null && target.closest('.hidden') === null;
+      if (!usable) {
+        target = document.activeElement && document.activeElement.matches && document.activeElement.matches(FOCUSABLE) ? document.activeElement : null;
+      }
+      if (target) {
+        synthClick = true;
+        try {
+          target.click();
+        } finally {
+          synthClick = false;
+        }
+      }
+    }, true);
+  }
+
   function wire() {
+    if (/[?&]diag=1/.test(window.location.search)) setupDiag();
     for (const button of $$('.nav-btn')) {
       button.addEventListener('click', () => {
         if (S.player) return;
@@ -1902,28 +2068,31 @@
     $('#cast-stop-btn').addEventListener('click', stopCast);
     wireVideo();
     document.addEventListener('keydown', onKeyDown, true);
-    // TVs whose remotes drive an on-screen pointer do not send arrow keys, so move focus with
-    // the hovered control. Only react to real pointer movement, not elements scrolling under
-    // a stationary cursor.
-    let pointerX = -1;
-    let pointerY = -1;
-    document.addEventListener('mousemove', (event) => {
-      pointerX = event.clientX;
-      pointerY = event.clientY;
-    }, true);
-    document.addEventListener('mouseover', (event) => {
-      if (S.player) return;
-      if (pointerX < 0 || Math.abs(event.clientX - pointerX) > 1 || Math.abs(event.clientY - pointerY) > 1) return;
-      const target = event.target && event.target.closest ? event.target.closest(FOCUSABLE) : null;
-      if (!target || target === document.activeElement) return;
-      try {
-        target.focus({ preventScroll: true });
-      } catch (err) {
+    if (wantsPointerNav()) {
+      setupVirtualPointer();
+    } else {
+      // Real mice/tablets: hovering a control moves focus to it. Only react to real pointer
+      // movement, not elements scrolling under a stationary cursor.
+      let pointerX = -1;
+      let pointerY = -1;
+      document.addEventListener('mousemove', (event) => {
+        pointerX = event.clientX;
+        pointerY = event.clientY;
+      }, true);
+      document.addEventListener('mouseover', (event) => {
+        if (S.player) return;
+        if (pointerX < 0 || Math.abs(event.clientX - pointerX) > 1 || Math.abs(event.clientY - pointerY) > 1) return;
+        const target = event.target && event.target.closest ? event.target.closest(FOCUSABLE) : null;
+        if (!target || target === document.activeElement) return;
         try {
-          target.focus();
-        } catch (err) {}
-      }
-    });
+          target.focus({ preventScroll: true });
+        } catch (err) {
+          try {
+            target.focus();
+          } catch (err) {}
+        }
+      });
+    }
     window.addEventListener('pagehide', () => {
       if (S.player && !S.player.finishedSent) reportProgress(false, true);
     });

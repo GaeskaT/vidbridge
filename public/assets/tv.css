@@ -1071,3 +1071,9 @@ body.tv [data-focusable]:focus {
     padding-right: 20px;
   }
 }
+
+/* Pointer-remote TVs: the virtual focus ring is the cursor. */
+body.tv.vb-pointer-nav,
+body.tv.vb-pointer-nav * {
+  cursor: none !important;
+}
