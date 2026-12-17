@@ -98,8 +98,19 @@
     return value ? value.slice(0, 1).toUpperCase() : '?';
   }
 
+  function reloadOnceForAuth() {
+    // Old WebKit defaults fetch() credentials to "omit", so auth can keep failing even after
+    // reload; avoid an endless refresh loop and surface the error instead.
+    try {
+      const last = Number(sessionStorage.getItem('vb_auth_reload_at') || 0);
+      if (Date.now() - last < 15000) return;
+      sessionStorage.setItem('vb_auth_reload_at', String(Date.now()));
+    } catch (err) {}
+    window.location.reload();
+  }
+
   async function tvApi(path, opts = {}) {
-    const init = { method: opts.method || 'GET', headers: {}, cache: 'no-store' };
+    const init = { method: opts.method || 'GET', headers: {}, cache: 'no-store', credentials: 'same-origin' };
     if (opts.body !== undefined) {
       init.headers['content-type'] = 'application/json';
       init.body = JSON.stringify(opts.body);
@@ -115,7 +126,7 @@
       data = await res.json();
     } catch (err) {}
     if (res.status === 401) {
-      window.location.reload();
+      reloadOnceForAuth();
       throw new Error('This screen is no longer paired.');
     }
     if (!res.ok) {
@@ -145,16 +156,83 @@
     return $$(FOCUSABLE, root).filter((node) => node.offsetParent !== null && !node.closest('.hidden') && !node.closest('#player'));
   }
 
+  // Manual scrolling: WebKit versions without scrollIntoView options treat an options object
+  // as alignToTop=true, which jumps the focused card to the top of the page on every key press.
   function scrollToShow(target) {
-    if (!target || !target.scrollIntoView) return;
-    const inShelf = !!target.closest('.shelf');
-    try {
-      target.scrollIntoView({ block: 'nearest', inline: inShelf ? 'center' : 'nearest', behavior: 'smooth' });
-    } catch (err) {
-      try {
-        target.scrollIntoView();
-      } catch (err) {}
+    if (!target) return;
+    const margin = 18;
+    let rect = target.getBoundingClientRect();
+    let node = target.parentElement;
+    while (node && node !== document.body && node !== document.documentElement) {
+      const canScrollX = node.scrollWidth > node.clientWidth + 1;
+      const canScrollY = node.scrollHeight > node.clientHeight + 1;
+      if (canScrollX || canScrollY) {
+        const box = node.getBoundingClientRect();
+        if (canScrollX) {
+          if (rect.left < box.left + margin) node.scrollLeft -= box.left + margin - rect.left;
+          else if (rect.right > box.right - margin) node.scrollLeft += rect.right - (box.right - margin);
+        }
+        if (canScrollY) {
+          if (rect.top < box.top + margin) node.scrollTop -= box.top + margin - rect.top;
+          else if (rect.bottom > box.bottom - margin) node.scrollTop += rect.bottom - (box.bottom - margin);
+        }
+        rect = target.getBoundingClientRect();
+      }
+      node = node.parentElement;
     }
+    const topbar = $('.tv-topbar');
+    const headerH = Math.min(topbar ? topbar.offsetHeight || 0 : 0, 150);
+    const viewH = window.innerHeight || document.documentElement.clientHeight || 0;
+    const winY = window.pageYOffset || document.documentElement.scrollTop || 0;
+    const winX = window.pageXOffset || document.documentElement.scrollLeft || 0;
+    rect = target.getBoundingClientRect();
+    if (rect.top < headerH + margin) {
+      window.scrollTo(winX, Math.max(0, winY + (rect.top - headerH - margin)));
+    } else if (viewH > 0 && rect.bottom > viewH - margin) {
+      window.scrollTo(winX, Math.max(0, winY + (rect.bottom - (viewH - margin))));
+    }
+  }
+
+  // TV remotes and older WebKit builds report legacy key names ("Left", "Esc") or only
+  // keyCode/which, so map everything to the same actions.
+  function keyAction(event) {
+    const key = event.key;
+    if (key) {
+      switch (key) {
+        case 'ArrowLeft': case 'Left': case 'LeftArrow': return 'left';
+        case 'ArrowRight': case 'Right': case 'RightArrow': return 'right';
+        case 'ArrowUp': case 'Up': case 'UpArrow': return 'up';
+        case 'ArrowDown': case 'Down': case 'DownArrow': return 'down';
+        case 'Enter': case 'Accept': case 'Select': case 'OK': return 'enter';
+        case 'Escape': case 'Esc': case 'BrowserBack': case 'GoBack': case 'XF86Back': case 'Back': return 'back';
+        case 'Backspace': return 'backspace';
+        case ' ': case 'Spacebar': case 'Space': return 'space';
+        case 'MediaPlayPause': return 'playpause';
+        case 'MediaPlay': return 'play';
+        case 'MediaPause': return 'pause';
+        case 'MediaTrackPrevious': return 'prev';
+        case 'MediaTrackNext': return 'next';
+      }
+    }
+    const code = event.keyCode || event.which || 0;
+    if (code === 37) return 'left';
+    if (code === 39) return 'right';
+    if (code === 38) return 'up';
+    if (code === 40) return 'down';
+    if (code === 13) return 'enter';
+    if (code === 8) return 'backspace';
+    if (code === 27 || code === 166 || code === 461 || code === 10009) return 'back';
+    if (code === 32) return 'space';
+    if (code === 179 || code === 415 || code === 19 || code === 10252) return 'playpause';
+    if (code === 178) return 'stop';
+    return '';
+  }
+
+  function activateFocused(event) {
+    const active = document.activeElement;
+    if (!active || !active.matches || !active.matches(FOCUSABLE)) return;
+    event.preventDefault();
+    active.click();
   }
 
   function focusEl(target) {
@@ -234,27 +312,28 @@
   }
 
   function onKeyDown(event) {
-    const key = event.key;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const action = keyAction(event);
+    if (!action) return;
     if (S.player) {
-      handlePlayerKey(event);
+      handlePlayerKey(event, action);
       return;
     }
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
     const active = document.activeElement;
     const isInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
     if (isInput) {
-      if (key === 'ArrowDown') {
+      if (action === 'down') {
         event.preventDefault();
         const view = active.closest('.view');
         const list = view ? visibleFocusables(view).filter((node) => node !== active) : [];
         const bottom = active.getBoundingClientRect().bottom;
         const next = list.find((node) => node.getBoundingClientRect().top >= bottom - 10) || list[0];
         if (next) focusEl(next);
-      } else if (key === 'ArrowUp') {
+      } else if (action === 'up') {
         event.preventDefault();
         const nav = $('.nav-btn.active') || $('.nav-btn');
         if (nav) focusEl(nav);
-      } else if (key === 'Escape') {
+      } else if (action === 'back') {
         event.preventDefault();
         active.blur();
         const view = active.closest('.view');
@@ -262,21 +341,23 @@
       }
       return;
     }
-    if (key === 'ArrowLeft') {
+    if (action === 'left') {
       event.preventDefault();
       moveFocus('left');
-    } else if (key === 'ArrowRight') {
+    } else if (action === 'right') {
       event.preventDefault();
       moveFocus('right');
-    } else if (key === 'ArrowUp') {
+    } else if (action === 'up') {
       event.preventDefault();
       moveFocus('up');
-    } else if (key === 'ArrowDown') {
+    } else if (action === 'down') {
       event.preventDefault();
       moveFocus('down');
-    } else if (key === 'Escape' || key === 'Backspace' || key === 'BrowserBack' || key === 'GoBack' || key === 'XF86Back') {
+    } else if (action === 'back' || action === 'backspace') {
       event.preventDefault();
       handleBack();
+    } else if (action === 'enter') {
+      activateFocused(event);
     }
   }
 
@@ -1608,24 +1689,23 @@
     toast(`Volume ${Math.round(next * 100)}%`, '');
   }
 
-  function handlePlayerKey(event) {
-    const key = event.key;
-    if (key === 'Escape' || key === 'Backspace' || key === 'BrowserBack' || key === 'GoBack' || key === 'XF86Back') {
+  function handlePlayerKey(event, action) {
+    if (action === 'back' || action === 'backspace') {
       event.preventDefault();
       closePlayer();
-    } else if (key === 'ArrowLeft' || key === 'MediaTrackPrevious') {
+    } else if (action === 'left' || action === 'prev') {
       event.preventDefault();
       seekBy(-10);
-    } else if (key === 'ArrowRight' || key === 'MediaTrackNext') {
+    } else if (action === 'right' || action === 'next') {
       event.preventDefault();
       seekBy(10);
-    } else if (key === ' ' || key === 'Enter' || key === 'MediaPlayPause') {
+    } else if (action === 'space' || action === 'enter' || action === 'playpause' || action === 'play' || action === 'pause' || action === 'stop') {
       event.preventDefault();
       togglePlay();
-    } else if (key === 'ArrowUp') {
+    } else if (action === 'up') {
       event.preventDefault();
       adjustVolume(0.1);
-    } else if (key === 'ArrowDown') {
+    } else if (action === 'down') {
       event.preventDefault();
       adjustVolume(-0.1);
     }
@@ -1822,9 +1902,27 @@
     $('#cast-stop-btn').addEventListener('click', stopCast);
     wireVideo();
     document.addEventListener('keydown', onKeyDown, true);
-    document.addEventListener('focusin', (event) => {
-      const target = event.target;
-      if (!S.player && target && target.matches && target.matches(FOCUSABLE)) scrollToShow(target);
+    // TVs whose remotes drive an on-screen pointer do not send arrow keys, so move focus with
+    // the hovered control. Only react to real pointer movement, not elements scrolling under
+    // a stationary cursor.
+    let pointerX = -1;
+    let pointerY = -1;
+    document.addEventListener('mousemove', (event) => {
+      pointerX = event.clientX;
+      pointerY = event.clientY;
+    }, true);
+    document.addEventListener('mouseover', (event) => {
+      if (S.player) return;
+      if (pointerX < 0 || Math.abs(event.clientX - pointerX) > 1 || Math.abs(event.clientY - pointerY) > 1) return;
+      const target = event.target && event.target.closest ? event.target.closest(FOCUSABLE) : null;
+      if (!target || target === document.activeElement) return;
+      try {
+        target.focus({ preventScroll: true });
+      } catch (err) {
+        try {
+          target.focus();
+        } catch (err) {}
+      }
     });
     window.addEventListener('pagehide', () => {
       if (S.player && !S.player.finishedSent) reportProgress(false, true);
